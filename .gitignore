@@ -5,3 +5,8 @@ dist/
 .next/
 *.log
 .DS_Store
+
+# SQLite runtime files
+*.db
+*.db-shm
+*.db-wal

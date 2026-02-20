@@ -3,6 +3,7 @@ import cors from "cors";
 import dotenv from "dotenv";
 import sortersRouter from "./routes/sorters";
 import topologyRouter from "./routes/topology";
+import topologyExitsRouter from "./routes/topology-exits";
 import { errorHandler } from "./middleware/error-handler";
 
 dotenv.config();
@@ -22,6 +23,9 @@ app.use("/api/sorters", sortersRouter);
 
 // Public topology endpoint – for other services
 app.use("/api/topology", topologyRouter);
+
+// Exit nodes only – nodes with no outgoing edges
+app.use("/api/topology_exits", topologyExitsRouter);
 
 // ─── Error handler ────────────────────────────────────────────────────────────
 
