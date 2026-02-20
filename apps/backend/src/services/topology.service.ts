@@ -1,4 +1,4 @@
-import { pool } from "../db/connection";
+import { db } from "../db/connection";
 import { nanoid } from "nanoid";
 import type {
   SorterSummary,
@@ -8,91 +8,87 @@ import type {
 
 // ─── List ─────────────────────────────────────────────────────────────────────
 
-export async function listSorters(): Promise<SorterSummary[]> {
-  const [rows] = await pool.execute<any[]>(
-    `SELECT
-       id, sorter_id, sorter_name,
-       JSON_LENGTH(nodes) AS node_count,
-       JSON_LENGTH(edges) AS edge_count,
-       created_at, updated_at
-     FROM sorters
-     ORDER BY updated_at DESC`
-  );
+export function listSorters(): SorterSummary[] {
+  const rows = db
+    .prepare(
+      `SELECT
+         id, sorter_id, sorter_name,
+         json_array_length(nodes) AS node_count,
+         json_array_length(edges) AS edge_count,
+         created_at, updated_at
+       FROM sorters
+       ORDER BY updated_at DESC`
+    )
+    .all() as any[];
   return rows.map(rowToSummary);
 }
 
 // ─── Get one ──────────────────────────────────────────────────────────────────
 
-export async function getSorter(sorterId: string): Promise<SorterDetail | null> {
-  const [rows] = await pool.execute<any[]>(
-    `SELECT * FROM sorters WHERE sorter_id = ? LIMIT 1`,
-    [sorterId]
-  );
-  if (rows.length === 0) return null;
-  return rowToDetail(rows[0]);
+export function getSorter(sorterId: string): SorterDetail | null {
+  const row = db
+    .prepare(`SELECT * FROM sorters WHERE sorter_id = ?`)
+    .get(sorterId) as any;
+  if (!row) return null;
+  return rowToDetail(row);
 }
 
-export async function getSorterById(id: string): Promise<SorterDetail | null> {
-  const [rows] = await pool.execute<any[]>(
-    `SELECT * FROM sorters WHERE id = ? LIMIT 1`,
-    [id]
-  );
-  if (rows.length === 0) return null;
-  return rowToDetail(rows[0]);
+export function getSorterById(id: string): SorterDetail | null {
+  const row = db
+    .prepare(`SELECT * FROM sorters WHERE id = ?`)
+    .get(id) as any;
+  if (!row) return null;
+  return rowToDetail(row);
 }
 
 // ─── Create ───────────────────────────────────────────────────────────────────
 
-export async function createSorter(
-  payload: TopologyPayload
-): Promise<SorterDetail> {
+export function createSorter(payload: TopologyPayload): SorterDetail {
   const id = nanoid(12);
-  await pool.execute(
+  db.prepare(
     `INSERT INTO sorters (id, sorter_id, sorter_name, constraints, nodes, edges)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [
-      id,
-      payload.sorter_id,
-      payload.sorter_name,
-      JSON.stringify(payload.global_constraints),
-      JSON.stringify(payload.nodes),
-      JSON.stringify(payload.edges),
-    ]
+     VALUES (?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    payload.sorter_id,
+    payload.sorter_name,
+    JSON.stringify(payload.global_constraints),
+    JSON.stringify(payload.nodes),
+    JSON.stringify(payload.edges)
   );
-  const created = await getSorterById(id);
-  return created!;
+  return getSorterById(id)!;
 }
 
 // ─── Update topology ──────────────────────────────────────────────────────────
 
-export async function updateTopology(
+export function updateTopology(
   sorterId: string,
   payload: TopologyPayload
-): Promise<SorterDetail | null> {
-  const [result] = await pool.execute<any>(
-    `UPDATE sorters
-     SET sorter_name = ?, constraints = ?, nodes = ?, edges = ?
-     WHERE sorter_id = ?`,
-    [
+): SorterDetail | null {
+  const result = db
+    .prepare(
+      `UPDATE sorters
+       SET sorter_name = ?, constraints = ?, nodes = ?, edges = ?
+       WHERE sorter_id = ?`
+    )
+    .run(
       payload.sorter_name,
       JSON.stringify(payload.global_constraints),
       JSON.stringify(payload.nodes),
       JSON.stringify(payload.edges),
-      sorterId,
-    ]
-  );
-  if (result.affectedRows === 0) return null;
+      sorterId
+    );
+  if (result.changes === 0) return null;
   return getSorter(sorterId);
 }
 
 // ─── Delete ───────────────────────────────────────────────────────────────────
 
-export async function deleteSorter(sorterId: string): Promise<boolean> {
-  const [result] = await pool.execute<any>(
-    `DELETE FROM sorters WHERE sorter_id = ?`,
-    [sorterId]
-  );
-  return result.affectedRows > 0;
+export function deleteSorter(sorterId: string): boolean {
+  const result = db
+    .prepare(`DELETE FROM sorters WHERE sorter_id = ?`)
+    .run(sorterId);
+  return result.changes > 0;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -104,18 +100,16 @@ function rowToSummary(row: any): SorterSummary {
     sorter_name: row.sorter_name,
     node_count: Number(row.node_count ?? 0),
     edge_count: Number(row.edge_count ?? 0),
-    created_at: row.created_at instanceof Date
-      ? row.created_at.toISOString()
-      : String(row.created_at),
-    updated_at: row.updated_at instanceof Date
-      ? row.updated_at.toISOString()
-      : String(row.updated_at),
+    created_at: row.created_at,
+    updated_at: row.updated_at,
   };
 }
 
 function rowToDetail(row: any): SorterDetail {
-  const nodes = typeof row.nodes === "string" ? JSON.parse(row.nodes) : row.nodes;
-  const edges = typeof row.edges === "string" ? JSON.parse(row.edges) : row.edges;
+  const nodes =
+    typeof row.nodes === "string" ? JSON.parse(row.nodes) : row.nodes;
+  const edges =
+    typeof row.edges === "string" ? JSON.parse(row.edges) : row.edges;
   const constraints =
     typeof row.constraints === "string"
       ? JSON.parse(row.constraints)
@@ -130,11 +124,7 @@ function rowToDetail(row: any): SorterDetail {
     edges,
     node_count: nodes.length,
     edge_count: edges.length,
-    created_at: row.created_at instanceof Date
-      ? row.created_at.toISOString()
-      : String(row.created_at),
-    updated_at: row.updated_at instanceof Date
-      ? row.updated_at.toISOString()
-      : String(row.updated_at),
+    created_at: row.created_at,
+    updated_at: row.updated_at,
   };
 }

@@ -26,10 +26,9 @@ const topologyPayloadSchema = z.object({
 
 // ─── GET /sorters ─────────────────────────────────────────────────────────────
 
-router.get("/", async (_req, res, next) => {
+router.get("/", (req, res, next) => {
   try {
-    const sorters = await svc.listSorters();
-    res.json(sorters);
+    res.json(svc.listSorters());
   } catch (err) {
     next(err);
   }
@@ -37,9 +36,9 @@ router.get("/", async (_req, res, next) => {
 
 // ─── GET /sorters/:sorterId ───────────────────────────────────────────────────
 
-router.get("/:sorterId", async (req, res, next) => {
+router.get("/:sorterId", (req, res, next) => {
   try {
-    const sorter = await svc.getSorter(req.params.sorterId);
+    const sorter = svc.getSorter(req.params.sorterId);
     if (!sorter) {
       res.status(404).json({ error: "Sorter not found." });
       return;
@@ -52,17 +51,17 @@ router.get("/:sorterId", async (req, res, next) => {
 
 // ─── POST /sorters ────────────────────────────────────────────────────────────
 
-router.post("/", async (req, res, next) => {
+router.post("/", (req, res, next) => {
   try {
     const parsed = topologyPayloadSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: "Invalid payload.", details: parsed.error.flatten() });
       return;
     }
-    const created = await svc.createSorter(parsed.data as any);
+    const created = svc.createSorter(parsed.data as any);
     res.status(201).json(created);
   } catch (err: any) {
-    if (err?.code === "ER_DUP_ENTRY") {
+    if (err?.code === "SQLITE_CONSTRAINT_UNIQUE") {
       res.status(409).json({ error: "A sorter with this sorter_id already exists." });
       return;
     }
@@ -72,14 +71,14 @@ router.post("/", async (req, res, next) => {
 
 // ─── PUT /sorters/:sorterId/topology ─────────────────────────────────────────
 
-router.put("/:sorterId/topology", async (req, res, next) => {
+router.put("/:sorterId/topology", (req, res, next) => {
   try {
     const parsed = topologyPayloadSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: "Invalid payload.", details: parsed.error.flatten() });
       return;
     }
-    const updated = await svc.updateTopology(req.params.sorterId, parsed.data as any);
+    const updated = svc.updateTopology(req.params.sorterId, parsed.data as any);
     if (!updated) {
       res.status(404).json({ error: "Sorter not found." });
       return;
@@ -92,9 +91,9 @@ router.put("/:sorterId/topology", async (req, res, next) => {
 
 // ─── DELETE /sorters/:sorterId ────────────────────────────────────────────────
 
-router.delete("/:sorterId", async (req, res, next) => {
+router.delete("/:sorterId", (req, res, next) => {
   try {
-    const deleted = await svc.deleteSorter(req.params.sorterId);
+    const deleted = svc.deleteSorter(req.params.sorterId);
     if (!deleted) {
       res.status(404).json({ error: "Sorter not found." });
       return;
